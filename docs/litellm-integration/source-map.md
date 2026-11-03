@@ -54,13 +54,15 @@ submodule bump.
 ## `oclitellmac` v2 port (`repos/opencode`)
 
 The v2 server and TUI plugins are verified against `repos/opencode` at
+[`9bbb8ce1`](https://github.com/anomalyco/opencode/commit/9bbb8ce18c80f099e0e448775f59d965ead40a21)
+(`v2.2.5`, 2026-10-30). They were previously verified against
 [`68bc26b7`](https://github.com/anomalyco/opencode/commit/68bc26b7da1990ce10ffecfbc1e09eb13aa5d824)
-(`v2.1.4`, 2026-10-23). They were first ported against
+(`v2.1.4`, 2026-10-23) and first ported against
 [`e7a34f09`](https://github.com/anomalyco/opencode/commit/e7a34f09bfd9134dfade5a8ddb843f7030bc9a69)
 (`v2.0.24`, 2026-10-06). The v1 table above still pins what the field-mapping
 docs and `config-generator` were verified against.
 
-Files inspected (all re-checked at `v2.1.4`):
+Files inspected (all re-checked at `v2.2.5`):
 
 - `packages/core/src/plugin/module.ts` — server plugin module shape (`{ id, setup }`).
 - `packages/plugin/src/promise/` — Promise plugin API (`ctx.provider.transform`, `ctx.session.hook`).
@@ -68,11 +70,24 @@ Files inspected (all re-checked at `v2.1.4`):
 - `packages/schema/src/provider.ts`, `packages/schema/src/model.ts` and `packages/schema/src/model-compatibility.ts` — `Provider.Info` / `Model.Info`, compatibility fields (`cacheFormat`, `supportsPromptCacheKey`).
 - `packages/core/src/model.ts` and `packages/core/src/model-resolver.ts` — package resolution (`model.package ?? provider.package`), settings merge (provider compatibility, then model compatibility), timeouts, request encoding.
 - `packages/core/src/provider.ts` — bundled provider packages (`builtins`), timeout defaults.
-- `packages/ai/src/providers/openai-compatible.ts`, `anthropic.ts` and `anthropic-compatible.ts` — native provider packages and their settings.
+- `packages/ai/src/providers/openai-compatible.ts`, `openai-compatible/images.ts`, `anthropic.ts` and `anthropic-compatible.ts` — native provider packages and their settings, including the image entrypoint.
+- `packages/core/src/tool/plugin/image-generate.ts` — built-in `image_generate` tool backed by image models.
+- `packages/ai/src/protocols/utils/cache.ts` — mapping of `cache.ttl` to OpenAI request fields.
 - `packages/ai/src/cache-policy.ts` and `packages/ai/src/protocols/openai-chat.ts` — prompt-cache breakpoints: Anthropic-style routes by default, any route whose model declares `compatibility.cacheFormat`.
 - `packages/plugin/src/runtime.ts` — plugin runtime guard (plugins must use the host's `effect` and `@opencode/plugin`).
 - `packages/ai/src/protocols/anthropic-messages.ts` and `packages/core/src/variant.ts` — Anthropic request shape, thinking and effort variants.
 - `packages/cli/src/config/` — `cli.json` (replaces `tui.json`) and service config.
+- `packages/plugin/src/host.ts` — local plugin directory resolution (`exports` or conventional root files).
+
+### Changes from `v2.1.4` to `v2.2.5` relevant to `oclitellmac`
+
+- `Provider.Settings.cache.ttl` sets the prompt-cache lifetime; model variants cannot change it. `oclitellmac` exposes it as `providerOptions.cacheTTL`.
+- `Model.Info.type` (`chat`, `image`, `decision`, …): non-chat models are hidden from session model selection, and image models enable the built-in `image_generate` tool. `@opencode/ai/providers/openai-compatible/images` is bundled. `oclitellmac` maps `image_generation` models to it.
+- A local plugin directory whose `package.json` has `name` and `exports` resolves through `exports`. `oclitellmac` can be registered by its project root.
+- TUI plugin slots that render bare text now throw inside the plugin boundary. `oclitellmac` wraps all text in `<text>` and is unaffected.
+- `@opencode/plugin` 2.2.x requires `@opentui/*` >= 0.8.0 as peers.
+- Plugin context: `ctx.generate` is deprecated in favour of `ctx.experimental.generate`, `session.wait` moved to experimental, and `session.hook("experimental.idle")` is new. Not used by `oclitellmac`.
+- The OpenAI Chat route now sends the `verbosity`, `service_tier`, `parallel_tool_calls`, `metadata` and `safety_identifier` options, which were previously dropped.
 
 ### Changes from `v2.0.24` to `v2.1.4` relevant to `oclitellmac`
 

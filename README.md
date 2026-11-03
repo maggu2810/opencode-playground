@@ -34,11 +34,13 @@ Git repository. Users add it with `opencode plugin add <package>`. Entries are
 resolved from the package's `package.json` `exports`.
 
 **2. Local directory (development and internal use)**
-Register an absolute directory path in the global server config. The directory
-must contain entry files (`server.*` or `index.*`, and/or `tui.*`); V2 does not
-consult `exports` for local directories, so `oclitellmac` registers its built
-`dist/` directory. `opencode plugin add` rejects local paths, so this is done by
-editing the config.
+Register an absolute directory path in the global server config. Since OpenCode
+2.2 a directory whose `package.json` has a `name` and `exports` is resolved
+through `exports`; otherwise it must contain entry files (`server.*` or
+`index.*`, and/or `tui.*`). OpenCode does not build local plugins, so
+`oclitellmac` is registered by its project root after `bun run build` (its
+`dist/` directory before 2.2). `opencode plugin add` rejects local paths, so this
+is done by editing the config.
 
 When using `opencode plugin` commands, registration, config files, or spec formats, [read the plugin CLI guide](plugins/oclitellmac/docs/opencode-plugin-cli.md)
 
@@ -59,7 +61,7 @@ be added by path in V2; see the V1 notes below.
 ### Plugin Developer — Setup
 
 - Edit sources under `plugins/<name>/src/` and rebuild if the plugin has a build step.
-- Restart OpenCode to reload the plugin after changes.
+- Local plugin files are watched; a rebuild reloads the plugin.
 - OpenCode source (plugin APIs, TUI interfaces, SDK types) is in the submodule at
   `repos/opencode/` — it is the reference for V2 behavior.
 - The `plugins/` directory is the working area for all plugin experiments.
@@ -104,8 +106,9 @@ Key points:
   causes JSX transform failures because the Solid transform registered by OpenCode
   does not cover a second copy in the plugin's own `node_modules/`
 - **Source file must use `.tsx` extension** (not `.ts`) for files containing JSX
-- **Local directory plugins** are resolved by entry files (`<dir>/tui`, `<dir>/server`,
-  `<dir>/index`), not `exports`
+- **Local directory plugins** are resolved through `exports` when `package.json` has a
+  `name` and `exports` (OpenCode 2.2+), otherwise by entry files (`<dir>/tui`,
+  `<dir>/server`, `<dir>/index`)
 
 Additional type notes (V2):
 - Import types from `@opencode/plugin/tui` (namespace `Plugin`)
