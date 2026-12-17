@@ -7,7 +7,7 @@ Four implementations are compared:
 | Label | What it is |
 |---|---|
 | **BlakeHastings** | `repos/opencode-litellm@BlakeHastings/src/index.ts` — v1 plugin API, `config` + `auth` + `chat.params` hooks |
-| **yuseferi** | `repos/opencode-litellm@yuseferi/src/plugin/` — v2 plugin API, `provider.models` hook |
+| **yuseferi** | `repos/opencode-litellm@yuseferi/src/plugin/` — OpenCode 1 (`provider.models` hook) and OpenCode 2 (`src/plugin/v2.ts`) entrypoints. §1–§7 describe its OpenCode 1 path at an older pin; for its current features, see §9 |
 | **playground-gen** | `tools/config-generator/src/generate.py` — generates static `opencode.jsonc` for one configurable provider |
 | **oclitellmac-server** | `plugins/oclitellmac/server/src/` — multi-endpoint auto-config plugin (V2 plugin API, `ctx.provider.transform`) + budget tracking |
 
@@ -28,12 +28,9 @@ Source of truth: `packages/core/src/v1/config/provider.ts` (`Info` schema).
 | `options.chunkTimeout` | SSE chunk timeout | **not set** | **not set** | set via `--chunk-timeout-ms` | set via `providerOptions.chunkTimeout` |
 | `options.headerTimeout` | Time to wait for response headers (opencode-specific; defaults to 10s for OpenAI-compatible SDKs) | **not set** | **not set** | set via `--header-timeout-ms` | set via `providerOptions.headerTimeout` |
 | `options.setCacheKey` | Enable `promptCacheKey` per-session | **not set** | **not set** | set via `--set-cache-key` | set via `providerOptions.setCacheKey` |
-| `options.transport` | yuseferi routing policy (`auto`/`chat`/`responses`) | n/a | read from provider config | n/a | n/a |
-| `options.responsesApiModels` | yuseferi explicit allowlist for Responses API | n/a | read from provider config | n/a | n/a |
-| `options.chatApiModels` | yuseferi explicit denylist for Responses API | n/a | read from provider config | n/a | n/a |
 | `api` | Override API URL entirely | **not set** | **not set** | **not set** | **not set** |
 | `id` | Provider identifier override | **not set** | **not set** | **not set** | **not set** |
-| `env` | Env var names OpenCode checks for the API key | **not set** | **not set** | **not set** | set via `providerOptions.env` |
+| `env` | Env var names OpenCode checks for the API key | **not set** | **not set** | **not set** | **not set** (V2 providers carry the key in `settings.apiKey`) |
 | `whitelist` | Restrict visible models to a named subset | **not set** | **not set** | **not set** | **not set** |
 | `blacklist` | Hide specific models from the model picker | **not set** | **not set** | set — non-chat model IDs by default; see §4 | non-chat models selected via `buildBlacklist()` and registered with `enabled: false`; see §4 |
 | `models` | Per-model config overrides | set (see §2) | set dynamically via `provider.models` hook | set statically in JSONC | fetched from `/public/model_hub` + `/v1/model/info` |
@@ -92,7 +89,7 @@ Source: `packages/core/src/v1/config/provider.ts` `Model` schema.
 | `tool_call` | `transform.ts`: controls whether tools are offered | **not set** | set (`supports_function_calling`) | set when truthy | set when truthy (hub or info) |
 | `attachment` | `transform.ts` `unsupportedParts`: gates image/file pass-through | **not set** | set (`supports_vision`) | set when truthy | set when truthy (hub or info) |
 | `reasoning` | `transform.ts` `variants()`: enables reasoning-effort variants; `options()`: enables thinking config | **not set** | `false` (hardcoded) | set when truthy | set when truthy (hub or info) |
-| `temperature` | `llm.ts`: gates whether temperature is sent to the API | **not set** | `true` (hardcoded) | `true` always | `true` always |
+| `temperature` | `llm.ts`: gates whether temperature is sent to the API | **not set** | `true` when `supported_openai_params` lists it | `true`/`false` from `supported_openai_params`, unset when unknown | `capabilities.temperature`: `true`/`false` from `supported_openai_params`, unset when unknown |
 | `interleaved` | `transform.ts` `normalizeMessages()`: routes reasoning text to provider-specific field | **not set** | **not set** | **not set** | **not set** — no reliable LiteLLM source; schema now also accepts a bare field-name string (opencode `a1ab489e6`), left as future work |
 | `cost.input` | Cost display; token-spend tracking (USD per **million** tokens — see conversion note below) | **not set** | `0` (hardcoded pre-`f7a20e0`; fixed in yuseferi `907b496`, see [source-map.md](source-map.md)) | set from hub or model/info, converted from per-token to per-million | set from hub or model/info, converted from per-token to per-million |
 | `cost.output` | Cost display; token-spend tracking (USD per **million** tokens) | **not set** | same as `cost.input` | set from hub or model/info, converted from per-token to per-million | set from hub or model/info, converted from per-token to per-million |
@@ -328,7 +325,7 @@ Exact locations in the OpenCode source where each field is read and what effect 
 | `options.apiKey` | BlakeHastings (runtime injection), yuseferi (runtime read), oclitellmac-server (direct injection) | playground-gen intentionally omits — user provides |
 | `options.litellmProxy` | none | removed from opencode upstream; no implementation needs it anymore (see §1a) |
 | `options.timeout` / `chunkTimeout` / `headerTimeout` / `setCacheKey` | playground-gen, oclitellmac-server | BlakeHastings, yuseferi |
-| `env` | oclitellmac-server | BlakeHastings, yuseferi, playground-gen |
+| `env` | none | all four (not needed: keys are injected or set by the user) |
 | `whitelist` | none | all four implementations |
 | `blacklist` | playground-gen, oclitellmac-server (non-chat filtering) | BlakeHastings, yuseferi |
 
@@ -340,11 +337,11 @@ Exact locations in the OpenCode source where each field is read and what effect 
 | `name` | ✓ | ✓ | ✓ | ✓ | — |
 | `tool_call` / `toolcall` | — | ✓ | ✓ | ✓ | BlakeHastings |
 | `attachment` | — | ✓ | ✓ | ✓ | BlakeHastings |
-| `reasoning` | — | ✗ hardcoded `false` | ✓ | ✓ | BlakeHastings, yuseferi |
+| `reasoning` | — | ✓ | ✓ | ✓ | BlakeHastings |
 | `temperature` | — | ✓ | ✓ | ✓ | BlakeHastings |
 | `interleaved` | — | — | — | — | all four — no reliable LiteLLM source |
 | `cost.input` / `cost.output` | — | ✓ (fixed in `907b496`) | ✓ (per-million conversion applied) | ✓ (per-million conversion applied) | BlakeHastings |
-| `cost.cache_read` / `cost.cache_write` | — | — | ✓ (with `--bearer`) | ✓ | BlakeHastings, yuseferi |
+| `cost.cache_read` / `cost.cache_write` | — | ✓ | ✓ (with `--bearer`) | ✓ | BlakeHastings |
 | `cost.context_over_200k` | — | — | ✓ (with `--bearer`) | ✓ | BlakeHastings, yuseferi |
 | `limit.context` | — | ✓ | ✓ | ✓ | BlakeHastings |
 | `limit.output` | — | ✓ | ✓ | ✓ | BlakeHastings |
@@ -387,6 +384,52 @@ Exact locations in the OpenCode source where each field is read and what effect 
 - Color-coded budget alerts (green/yellow/red)
 - Multiple provider display in sidebar
 - Zero network calls (pure file-based)
+
+---
+
+## 9. Feature comparison with yuseferi
+
+Checked against yuseferi `v1.13.1` and the LiteLLM source (both pinned in [source-map.md](source-map.md)). BlakeHastings has not changed since its pin. Each yuseferi feature was checked against LiteLLM before porting; several are implemented differently in `oclitellmac` because LiteLLM offers a better source.
+
+### yuseferi features and what `oclitellmac` does
+
+| Feature | yuseferi | `oclitellmac` | Decision and evidence |
+|---|---|---|---|
+| Responses API routing | `mode: "responses"` → `@opencode/ai/providers/openai/responses` | `mode: "responses"` → `@opencode/ai/providers/openai-compatible/responses` | **Adapted.** LiteLLM bridges Chat Completions to Responses for these models (`litellm/main.py`, `responses/bridge_check.py`), but the bridge loses reasoning between turns. The compatible package runs stateless with encrypted reasoning and avoids the OpenAI package's gpt-5-only defaults. The Anthropic route still wins. |
+| `temperature` capability | `true` when `supported_openai_params` lists it, otherwise unset | `true` or `false` from the same list, unset when unknown | **Adapted.** OpenCode drops a configured temperature only for `false` (`packages/ai/src/route/client.ts`); LiteLLM's list reflects sampling support per provider (for example Anthropic and Bedrock `sampling_params`). An explicit `false` stops rejected requests for o-series models. |
+| Reasoning-effort levels | Own inference from sparse flags plus a hard-coded GPT-5 Pro table | `supported_reasoning_efforts` from `/public/model_hub` | **Replaced.** LiteLLM resolves the levels itself per deployment and intersects them across the group (`ModelGroupInfo.supported_reasoning_efforts`, `litellm_core_utils/reasoning_effort_capability.py`). For gateways without the field, `oclitellmac` falls back to the flags with LiteLLM's polarity rules. No model table to maintain. |
+| Automatic `cacheFormat` | `anthropic` when `supported_openai_params` lists `cache_control` | Same, on the OpenAI-compatible route only, in addition to `cacheBreakpointModels` | **Adopted.** LiteLLM lists `cache_control` for Anthropic and Azure AI (`llms/anthropic/chat/transformation.py`, `llms/azure_ai/chat/transformation.py`), which accept the markers. |
+| Display names | `display_name`, formatted IDs, `modelNameTemplate` | `display_name` when set, otherwise the raw ID | **Partly adopted.** `display_name` is not a LiteLLM catalog field; it exists only when the gateway operator sets it, so it is a deliberate label. ID formatting and templates are rejected: OpenCode groups models by provider, and the raw ID is what users type. |
+| Include/exclude globs | `includeModels` / `excludeModels` | Same names and semantics (exclude wins) | **Adopted.** Needed to split one gateway between several endpoints. |
+| Capability overrides | `modelCapabilities` with LiteLLM flag names, exact IDs | `modelCapabilities` with OpenCode capability fields (`tools`, `temperature`, `input`, `output`), glob keys | **Adapted.** Overrides act on what OpenCode reads, so a fix cannot be lost in mapping. |
+| `modelCompatibility` | Per-model `cacheFormat` override | Not added | **Rejected.** `cacheBreakpointModels` and `anthropicModels` already cover it. |
+| Custom request headers | Provider `headers` | `providerOptions.headers`, also sent with discovery and budget requests | **Adopted.** |
+| Separate management host and endpoints | `managementBaseURL`, `modelsEndpoint`, `modelInfoEndpoint` | Not added | **Deferred.** No known use for `oclitellmac` users; the gateway serves both. |
+| Stale-while-revalidate cache | Starts from the cache, refreshes in the background | Not added | **Deferred.** OpenCode does not wait for plugins (v2.4+), so a live fetch does not block startup; the models appear when discovery finishes. A cache-first start would only make them appear sooner, at the cost of serving stale metadata. |
+| Authentication | Connect dialog, stored credentials, SSO and OIDC | Not added | **Rejected for now.** A design change away from `server.json` keys. |
+
+### OpenCode v2.5 features added
+
+| Feature | `oclitellmac` option |
+|---|---|
+| Mutual TLS (`Provider.Settings.tls`) | `providerOptions.tls`, with `certFile`/`keyFile` read by the plugin (OpenCode substitutes `{file:}` only in its own config files). Also used for the plugin's own requests. |
+| Prompt-cache warming (`Provider.Settings.cache.warming`) | `providerOptions.cacheWarming` |
+
+Not used: `compatibility.requireSignature` (LiteLLM returns signed thinking blocks for Claude), `supportsSystemUpdates` and `capabilities.freeform` (no LiteLLM source), and the new `embedding`/`transcription`/`video` model types (nothing in OpenCode consumes the first two; no OpenAI-compatible video package exists).
+
+### Features `oclitellmac` has and yuseferi lacks
+
+- Several LiteLLM endpoints from one config file, each registered as its own provider.
+- Budget tracking with a TUI sidebar.
+- Anthropic-native route for Claude models by default (`anthropicModels`), with thinking variants.
+- Image-generation models wired to the `image_generate` tool.
+- Provider options `timeout`, `chunkTimeout`, `headerTimeout`, `encoding`, `setCacheKey`, `cacheTTL`.
+- Extended-context cost tier (`context_over_200k`).
+- Prompt-cache prefix diagnostics.
+
+### Other LiteLLM plugins on GitHub (not tracked)
+
+A GitHub search on 2026-12-17 found further OpenCode LiteLLM plugins that are not submodules. Small single-purpose plugins with ideas not covered above: session affinity headers (`StannisMod/opencode-litellm-affinity`, `cleardevice/opencode-litellm-session`), showing the model and fallback LiteLLM actually used (`MatteyGG/opencode-litellm-route`), per-repository headers (`aproorg/opencode-litellm-headers`) and MCP server discovery (`kenny000666/opencode-litellm-mcp-autodiscovery`). Larger V2 auto-config plugins: `gianni-bischoff/opencode-litellm-plugin`, `rpchen/opencode-litellm-provider`, `dan-jeff/opencode-litellm-provider`.
 
 ---
 

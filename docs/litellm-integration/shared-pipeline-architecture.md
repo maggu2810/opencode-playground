@@ -167,7 +167,7 @@ function mapFlags(hub: AnyRecord, info: AnyRecord): Record<string, boolean>
 function mapModalities(hub: AnyRecord, info: AnyRecord): { input: string[]; output: string[] }
 function mapCost(hub: AnyRecord, info: AnyRecord): AnyRecord | null
 function mapLimit(hub: AnyRecord, info: AnyRecord): AnyRecord | null
-function mapVariants(info: AnyRecord): Record<string, { reasoningEffort: string }> | undefined
+function mapVariants(hub: AnyRecord, info: AnyRecord): Record<string, { reasoningEffort: string }> | undefined
 ```
 
 ### Field Mappings
@@ -178,7 +178,7 @@ function mapVariants(info: AnyRecord): Record<string, { reasoningEffort: string 
 | `tool_call` | `supports_function_calling` OR `supports_parallel_function_calling` | `false` |
 | `attachment` | `supports_vision` | `false` |
 | `reasoning` | `supports_reasoning` | `false` |
-| `temperature` | - | `true` (all chat models) |
+| `temperature` | `"temperature"` in `supported_openai_params` (hub list, else info; an empty hub list means unknown) | unset when LiteLLM lists no parameters |
 
 #### Modalities
 | Modality | LiteLLM Source | Notes |
@@ -256,12 +256,12 @@ function buildModelEntry(hub: AnyRecord, info: AnyRecord, category: Category): A
 ```typescript
 {
   id: string,                          // model_group
-  name: string,                        // model_group (display name)
+  name: string,                        // model_info.display_name, else model_group
   status?: "active",                   // Only for the "chat" category
   tool_call?: true,                    // Only if true
   attachment?: true,                   // Only if true
   reasoning?: true,                    // Only if true
-  temperature: true,                   // Always present
+  temperature?: boolean,               // Only when LiteLLM lists supported_openai_params
   modalities: {                        // Always present
     input: string[],
     output: string[]

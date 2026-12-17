@@ -12,21 +12,52 @@ import httpx
 _REASONING_EFFORT_FLAG = re.compile(r"^supports_([a-z]+)_reasoning_effort$")
 
 
-def _extract_reasoning_efforts(*sources: dict[str, Any] | None) -> list[str]:
-    """Derive the set of reasoning-effort levels a model supports by
-    scanning `supports_<level>_reasoning_effort` boolean flags across
-    `model_info` and `litellm_params`. LiteLLM does not report this as a
-    single list field — each level is its own boolean flag.
+# LiteLLM's advertisement order (`REASONING_EFFORT` in `litellm/types`).
+_EFFORT_ORDER = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+
+
+def _extract_reasoning_efforts(*sources: dict[str, Any] | None) -> list[str] | None:
+    """Reasoning-effort levels of one deployment, for LiteLLM versions whose
+    `/public/model_hub` does not report `supported_reasoning_efforts` yet.
+
+    Mirrors LiteLLM's `resolve_supported_reasoning_efforts`
+    (`litellm_core_utils/reasoning_effort_capability.py`); kept in sync with
+    `extractReasoningEfforts()` in the oclitellmac plugin's `fetch.ts`:
+
+    - `supports_reasoning: false` -> [] (none).
+    - An explicit `reasoning_effort_levels` list wins whole.
+    - Without any `supports_<level>_reasoning_effort` flag -> None (unknown).
+    - Otherwise medium/high unconditional, minimal/low opt-out (dropped only
+      on an explicit false), every other level opt-in (including `none`,
+      which LiteLLM treats as opt-out except for Azure's gpt-5 family).
     """
-    efforts: set[str] = set()
+    merged: dict[str, Any] = {}
     for source in sources:
         if not isinstance(source, dict):
             continue
         for key, value in source.items():
-            match = _REASONING_EFFORT_FLAG.match(key)
-            if match and value is True:
-                efforts.add(match.group(1))
-    return sorted(efforts)
+            if value is not None and merged.get(key) is None:
+                merged[key] = value
+    if merged.get("supports_reasoning") is False:
+        return []
+    flags: dict[str, bool] = {}
+    for key, value in merged.items():
+        match = _REASONING_EFFORT_FLAG.match(key)
+        if match and isinstance(value, bool):
+            flags[match.group(1)] = value
+    if merged.get("supports_reasoning") is not True and not flags:
+        return None
+    declared = merged.get("reasoning_effort_levels")
+    if isinstance(declared, list):
+        return list(dict.fromkeys(level for level in declared if isinstance(level, str)))
+    if not flags:
+        return None
+    allowed = {"medium", "high"}
+    allowed.update(level for level in ("minimal", "low") if flags.get(level) is not False)
+    allowed.update(level for level, supported in flags.items() if supported and level not in ("minimal", "low"))
+    return [level for level in _EFFORT_ORDER if level in allowed] + sorted(
+        level for level in allowed if level not in _EFFORT_ORDER
+    )
 
 
 def fetch_model_hub(base_url: str, timeout: float = 30.0) -> list[dict[str, Any]]:
@@ -73,7 +104,7 @@ def fetch_model_info(
                 continue
             info = dict(item.get("model_info", {}))
             efforts = _extract_reasoning_efforts(info, item.get("litellm_params"))
-            if efforts:
+            if efforts is not None:
                 info["supports_reasoning_efforts"] = efforts
             result[key] = info
         return result

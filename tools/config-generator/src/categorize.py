@@ -46,6 +46,8 @@ def _mode_to_category(mode: str) -> str | None:
         "video_generation":     "video_generation",
         "rerank":               "ranking",
         "moderations":          "router",
+        # Chat models LiteLLM serves through the Responses API.
+        "responses":            "chat",
     }
     return mapping.get(mode)
 

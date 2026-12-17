@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from .map import map_cost, map_flags, map_limit, map_modalities, map_variants
+from .map import (
+    map_cost,
+    map_display_name,
+    map_flags,
+    map_limit,
+    map_modalities,
+    map_temperature,
+    map_variants,
+)
 
 
 def build_model_entry(
@@ -20,7 +28,7 @@ def build_model_entry(
     model_id: str = hub["model_group"]
     model: dict[str, Any] = {
         "id": model_id,
-        "name": model_id,
+        "name": map_display_name(info) or model_id,
     }
 
     # All models discovered from a live LiteLLM proxy are known-good/active;
@@ -34,6 +42,11 @@ def build_model_entry(
     for key, value in flags.items():
         if value:
             model[key] = value
+
+    # Sampling temperature: True/False when LiteLLM lists its parameters, unset when unknown.
+    temperature = map_temperature(hub, info)
+    if temperature is not None:
+        model["temperature"] = temperature
 
     # Modalities (always populated — at minimum ["text"] for both).
     model["modalities"] = map_modalities(hub, info)
@@ -49,7 +62,7 @@ def build_model_entry(
         model["limit"] = limit
 
     # Reasoning-effort variants (omit entirely if LiteLLM reports none).
-    variants = map_variants(info)
+    variants = map_variants(hub, info)
     if variants is not None:
         model["variants"] = variants
 

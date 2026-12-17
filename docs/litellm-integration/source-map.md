@@ -16,7 +16,8 @@ single-source-of-truth convention.
 |---|---|---|---|
 | `repos/opencode` | [`a1053508`](https://github.com/anomalyco/opencode/commit/a105350812f05f914c768e468559dbd6bd508d8e) | `v1.18.13` | 2026-08-04 |
 | `repos/opencode-litellm@BlakeHastings` | [`311b9c36`](https://github.com/BlakeHastings/opencode-litellm/commit/311b9c36c793c268bfbf8f2700822ce5632e688b) | `master` (PR #2 merge) | 2026-04-23 |
-| `repos/opencode-litellm@yuseferi` | [`f7a20e06`](https://github.com/yuseferi/opencode-litellm/commit/f7a20e06a086032b2d0c931981cd52959481d995) | `v0.8.0` | 2026-08-04 |
+| `~/workspace/oss/litellm` (clone, not a submodule) | [`f1b97274`](https://github.com/BerriAI/litellm/commit/f1b97274619f7894d5592c9d861434da7ddae939) | `main` | 2026-12-16 |
+| `repos/opencode-litellm@yuseferi` | [`ee5f3161`](https://github.com/yuseferi/opencode-litellm/commit/ee5f3161222928a2c566eb458fc2ddc9d67c12af) | `v1.13.1` | 2026-12-16 |
 
 `oclitellmac` (`plugins/oclitellmac/`) v0.6.0 and later target the **opencode v2**
 plugin API (see the v2 port section below); v0.5.x targeted opencode ≥ v1.18.13. Behavior documented for older opencode releases
@@ -43,26 +44,43 @@ submodule bump.
 
 - `src/index.ts` — single-provider plugin using `config` + `auth` + `chat.params` hooks.
 
-### `repos/opencode-litellm@yuseferi` (`f7a20e06`, `v0.8.0`)
+### `repos/opencode-litellm@yuseferi` (`ee5f3161`, `v1.13.1`)
 
-- `src/plugin/index.ts` — `provider.models` (v2) hook, multi-provider support (`8d446d1`).
-- `src/plugin/build-model.ts` — model entry construction, including reasoning-effort `variants` (`34db713`).
-- `src/plugin/discover.ts` — model + model-info discovery.
-- `src/utils/litellm-api.ts` — LiteLLM API client, `supports_reasoning_efforts` derivation.
-- `src/types/index.ts` — `LiteLLMModel` / `LiteLLMModelInfo` types, including `input_cost_per_token` / `output_cost_per_token` cost fields (`907b496`).
+- `src/plugin/v2.ts` — OpenCode 2 entrypoint: provider discovery, `Model.Info` construction (`toProviderModels`), Responses-API package override, Anthropic variants, cache hydration.
+- `src/plugin/index.ts` — shared discovery and OpenCode 1 entrypoint: `/v1/models` + `/v1/model/info` enrichment, `temperature` and cache hints from `supported_openai_params`, `display_name`.
+- `src/plugin/integration.ts`, `src/plugin/auth.ts`, `src/utils/sso.ts` — connect-dialog integration and LiteLLM SSO / OIDC sign-in.
+- `src/utils/litellm-api.ts` — LiteLLM API client, management host and endpoint overrides, health probe.
+- `src/utils/reasoning-efforts.ts` — reasoning-effort inference from sparse LiteLLM flags.
+- `src/utils/model-filter.ts`, `model-capabilities.ts`, `model-compatibility.ts`, `format-model-name.ts`, `model-cache.ts`, `transport.ts` — per-option helpers (`includeModels`/`excludeModels`, `modelCapabilities`, `modelCompatibility`, `modelNameTemplate`, stale-while-revalidate cache, `mode: "responses"` detection).
+
+For the features this release has and `oclitellmac` lacks, [read here](field-coverage-comparison.md#9-feature-comparison-with-yuseferi).
+
+### `~/workspace/oss/litellm` (`f1b97274`)
+
+Not a submodule: a local clone used to verify what LiteLLM reports. When re-checking, `git pull` it and update the row above.
+
+- `litellm/types/router.py` — `ModelGroupInfo`, the `/public/model_hub` entry shape (`supported_reasoning_efforts`, `supported_openai_params`, `mode`).
+- `litellm/litellm_core_utils/reasoning_effort_capability.py` — `resolve_supported_reasoning_efforts`, the per-deployment effort rules mirrored by the plugin's fallback.
+- `litellm/router_rust/surface/model_info.py` — group merge that intersects effort levels across deployments.
+- `litellm/utils.py` (`_build_model_info`) and `litellm/types/utils.py` (`ModelInfoBase`) — `/v1/model/info` fields, including `supported_openai_params`.
+- `litellm/llms/anthropic/chat/transformation.py`, `litellm/llms/azure_ai/chat/transformation.py` — providers that list `cache_control` as a supported parameter.
+- `litellm/main.py`, `litellm/responses/bridge_check.py` — Chat Completions bridge for `mode: "responses"` models.
+- `model_prices_and_context_window.json` — which catalog models have `mode: "responses"`.
 
 ## `oclitellmac` v2 port (`repos/opencode`)
 
 The v2 server and TUI plugins are verified against `repos/opencode` at
+[`d98c6c18`](https://github.com/anomalyco/opencode/commit/d98c6c183c72d0f9aa66108721b2a27c04936df2)
+(`v2.5.1`, 2026-12-09). They were previously verified against
 [`9bbb8ce1`](https://github.com/anomalyco/opencode/commit/9bbb8ce18c80f099e0e448775f59d965ead40a21)
-(`v2.2.5`, 2026-10-30). They were previously verified against
+(`v2.2.5`, 2026-10-30),
 [`68bc26b7`](https://github.com/anomalyco/opencode/commit/68bc26b7da1990ce10ffecfbc1e09eb13aa5d824)
 (`v2.1.4`, 2026-10-23) and first ported against
 [`e7a34f09`](https://github.com/anomalyco/opencode/commit/e7a34f09bfd9134dfade5a8ddb843f7030bc9a69)
 (`v2.0.24`, 2026-10-06). The v1 table above still pins what the field-mapping
 docs and `config-generator` were verified against.
 
-Files inspected (all re-checked at `v2.2.5`):
+Files inspected (all re-checked at `v2.5.1`):
 
 - `packages/core/src/plugin/module.ts` — server plugin module shape (`{ id, setup }`).
 - `packages/plugin/src/promise/` — Promise plugin API (`ctx.provider.transform`, `ctx.session.hook`).
@@ -70,7 +88,7 @@ Files inspected (all re-checked at `v2.2.5`):
 - `packages/schema/src/provider.ts`, `packages/schema/src/model.ts` and `packages/schema/src/model-compatibility.ts` — `Provider.Info` / `Model.Info`, compatibility fields (`cacheFormat`, `supportsPromptCacheKey`).
 - `packages/core/src/model.ts` and `packages/core/src/model-resolver.ts` — package resolution (`model.package ?? provider.package`), settings merge (provider compatibility, then model compatibility), timeouts, request encoding.
 - `packages/core/src/provider.ts` — bundled provider packages (`builtins`), timeout defaults.
-- `packages/ai/src/providers/openai-compatible.ts`, `openai-compatible/images.ts`, `anthropic.ts` and `anthropic-compatible.ts` — native provider packages and their settings, including the image entrypoint.
+- `packages/ai/src/providers/openai-compatible.ts` (since `v2.4` one provider with `language`, `image`, `embedding`, `speech`, `transcription` and `decision` APIs), `openai-compatible/images.ts`, `anthropic.ts` and `anthropic-compatible.ts` — native provider packages and their settings, including the image entrypoint.
 - `packages/core/src/tool/plugin/image-generate.ts` — built-in `image_generate` tool backed by image models.
 - `packages/ai/src/protocols/utils/cache.ts` — mapping of `cache.ttl` to OpenAI request fields.
 - `packages/ai/src/cache-policy.ts` and `packages/ai/src/protocols/openai-chat.ts` — prompt-cache breakpoints: Anthropic-style routes by default, any route whose model declares `compatibility.cacheFormat`.
@@ -78,6 +96,23 @@ Files inspected (all re-checked at `v2.2.5`):
 - `packages/ai/src/protocols/anthropic-messages.ts` and `packages/core/src/variant.ts` — Anthropic request shape, thinking and effort variants.
 - `packages/cli/src/config/` — `cli.json` (replaces `tui.json`) and service config.
 - `packages/plugin/src/host.ts` — local plugin directory resolution (`exports` or conventional root files).
+
+### Changes from `v2.2.5` to `v2.5.1` relevant to `oclitellmac`
+
+No change was needed for the plugin to work: the plugin API, the module shape, `ctx.provider.transform`, the session hooks it uses, the TUI `sidebar.content` slot and the provider packages it names are compatible. The type check and tests pass against `@opencode/plugin` 2.5.1.
+
+- `@opencode/plugin` 2.5.x accepts `@opentui/*` >= 0.8.0 as peers (2.3 briefly required 0.9.4); OpenCode 2.5.1 ships OpenTUI 0.9.13. `oclitellmac` pins its dev dependencies to 0.9.13.
+- Provider packages were rewritten on a common `Provider.make` base. `@opencode/ai/providers/openai-compatible` now also serves embedding, speech, transcription and decision models; `openai-compatible/images`, `openai-compatible/responses` and `anthropic` keep their entrypoints and settings.
+- `Model.Info.type` adds `video`, `realtime`, `embedding` and `transcription`. Only image and video models are used by built-in tools (`image_generate`, `video_generate`); no OpenAI-compatible video entrypoint exists, and nothing in core consumes embedding or transcription models yet. `oclitellmac` keeps registering those categories as disabled chat models.
+- `Provider.Settings.tls` (`cert`, `key`, `passphrase`) presents a client certificate for gateways that require mutual TLS. `oclitellmac` exposes it as `providerOptions.tls`.
+- `Provider.Settings.cache.warming` (boolean or `{ interval, duration }`) sends keep-alive requests so the prompt cache does not expire; overrides the top-level `warming` config. `oclitellmac` exposes it as `providerOptions.cacheWarming`.
+- `Model.Compatibility` adds `requireSignature` (Anthropic Messages: drop unsigned thinking blocks) and `supportsSystemUpdates` (model-only). `Model.Capabilities.freeform` declares freeform tool-input formats. Not used by `oclitellmac`.
+- `Model.Info.experimental.speed` / `promotion` describe speed tiers and temporary prices. Not used by `oclitellmac`.
+- A provider `timeout` now also applies to image, video, speech, transcription, embedding and compaction requests.
+- Cache policy: an object `cache` policy now overrides only the placements it sets; the route-specific allowlist moved into each API definition. `compatibility.cacheFormat` still forces breakpoints on the OpenAI chat route.
+- Session hooks: `http.request` can answer a request by setting `event.response`; new `experimental.model.resolve` (per-request model switch, used for router models) and `fork` hooks; `session.form` is available to server plugins. Not used by `oclitellmac`.
+- `plugin.use` policies now match what npm actually installs; a Git or URL plugin needs an allow rule for its exact source.
+- Plugins installed as `name@latest`, a version range or a Git branch are checked for updates on startup and every 24 hours.
 
 ### Changes from `v2.1.4` to `v2.2.5` relevant to `oclitellmac`
 
@@ -98,6 +133,20 @@ Files inspected (all re-checked at `v2.2.5`):
 - `@opencode/ai/providers/anthropic-compatible` is now bundled. `oclitellmac` keeps using `anthropic`.
 - `@opencode/plugin` 2.1.4 requires `@opentui/*` >= 0.6.8 as peers.
 - MCP tool results with media types the model cannot receive inline are converted to text or saved to a file instead of breaking the session (fix for upstream issue #54798, released in `v2.1.3`).
+
+## yuseferi changes from `v0.8.0` to `v1.13.1`
+
+yuseferi became a dual OpenCode 1 / OpenCode 2 plugin (`src/plugin/v2.ts`). Changes relevant to `oclitellmac`:
+
+- Models that LiteLLM reports with `mode: "responses"` use a Responses-API package per model.
+- `temperature` is declared only when `supported_openai_params` lists it; `cacheFormat: "anthropic"` is inferred when it lists `cache_control`.
+- Reasoning-effort inference fills in the baseline `low`/`medium`/`high` levels from sparse flags, honours explicit lists and disabled levels, and restricts known GPT-5 Pro models.
+- Model names prefer `model_info.display_name`, with optional `modelNameTemplate` and `formatModelNames`.
+- Options `includeModels` / `excludeModels`, `modelCapabilities`, `modelCompatibility`, custom headers, a separate management host with custom endpoints.
+- Authentication through the OpenCode 2 connect dialog (integration), LiteLLM SSO and direct OIDC.
+- Stale-while-revalidate model cache, periodic re-discovery and pickup of providers registered after setup.
+
+For the comparison with `oclitellmac`, [read here](field-coverage-comparison.md#9-feature-comparison-with-yuseferi).
 
 ## Notable upstream changes since the previous source pin
 

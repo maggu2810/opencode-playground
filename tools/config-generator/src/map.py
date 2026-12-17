@@ -33,7 +33,8 @@ def map_flags(hub: dict[str, Any], info: dict[str, Any]) -> dict[str, bool]:
         tool_call   — supports_function_calling / supports_parallel_function_calling
         attachment  — supports_vision (image input)
         reasoning   — supports_reasoning
-        temperature — no LiteLLM source; True for all chat models
+
+    `temperature` is not a flag here; see map_temperature().
 
     'interleaved' is intentionally omitted: there is no reliable LiteLLM
     source for which provider-specific field name reasoning text should be
@@ -50,8 +51,44 @@ def map_flags(hub: dict[str, Any], info: dict[str, Any]) -> dict[str, bool]:
         "tool_call": tool_call,
         "attachment": attachment,
         "reasoning": reasoning,
-        "temperature": True,  # all chat-capable models support temperature
     }
+
+
+def supported_params(hub: dict[str, Any], info: dict[str, Any]) -> list[str] | None:
+    """The OpenAI request parameters LiteLLM accepts for this model, or None.
+
+    The model-hub value describes the whole group; LiteLLM defaults it to [],
+    so an empty list means unknown and falls back to `/v1/model/info`.
+    """
+    for value in (hub.get("supported_openai_params"), info.get("supported_openai_params")):
+        if isinstance(value, list) and value:
+            return value
+    return None
+
+
+def map_temperature(hub: dict[str, Any], info: dict[str, Any]) -> bool | None:
+    """Whether the model accepts a sampling temperature; None when unknown."""
+    params = supported_params(hub, info)
+    return None if params is None else "temperature" in params
+
+
+def map_display_name(info: dict[str, Any]) -> str | None:
+    """An operator-set `model_info.display_name`, if it is a usable label."""
+    name = info.get("display_name")
+    return name.strip() or None if isinstance(name, str) else None
+
+
+def resolve_efforts(hub: dict[str, Any], info: dict[str, Any]) -> list[str] | None:
+    """Reasoning-effort levels for the model group: LiteLLM's own
+    `supported_reasoning_efforts` from `/public/model_hub` when present
+    (including an empty list), otherwise the per-deployment fallback from
+    `fetch.py`.
+    """
+    hub_efforts = hub.get("supported_reasoning_efforts")
+    if isinstance(hub_efforts, list):
+        return hub_efforts
+    info_efforts = info.get("supports_reasoning_efforts")
+    return info_efforts if isinstance(info_efforts, list) else None
 
 
 def map_modalities(hub: dict[str, Any], info: dict[str, Any]) -> dict[str, list[str]]:
@@ -154,16 +191,14 @@ def map_cost(hub: dict[str, Any], info: dict[str, Any]) -> dict[str, Any] | None
     return cost
 
 
-def map_variants(info: dict[str, Any]) -> dict[str, dict[str, str]] | None:
-    """Build the OpenCode `variants` map from LiteLLM's reasoning-effort
-    support flags (see `fetch.py` for how `supports_reasoning_efforts` is
-    derived from `/v1/model/info`'s `supports_<level>_reasoning_effort`
-    boolean fields).
+def map_variants(hub: dict[str, Any], info: dict[str, Any]) -> dict[str, dict[str, str]] | None:
+    """Build the OpenCode `variants` map from the resolved reasoning-effort
+    levels (see resolve_efforts()).
 
     Returns None (rather than an empty dict) when no levels are reported, so
     callers can omit the `variants` key entirely.
     """
-    efforts: list[str] | None = info.get("supports_reasoning_efforts")
+    efforts = resolve_efforts(hub, info)
     if not efforts:
         return None
     return {effort: {"reasoningEffort": effort} for effort in efforts}
