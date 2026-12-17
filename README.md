@@ -13,6 +13,9 @@
 - [LiteLLM Integration Source Map](docs/litellm-integration/source-map.md) —
   single source of truth for the exact commit/tag of every third-party repo
   referenced by the LiteLLM integration docs
+- [Status Line Plugin](docs/tui-status-line-plugin.md) — a build-free TUI plugin
+  that shows a shell command's output under the prompt, like Claude Code's
+  `statusLine`, and where to place it
 - [Open Issues](docs/open-issues.md) — known problems and decisions still
   to make (config-generator under OpenCode v2, submodule pins)
 
