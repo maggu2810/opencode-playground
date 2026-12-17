@@ -25,6 +25,11 @@ def _get_first(*sources: tuple[dict[str, Any], str]) -> Any:
     return None
 
 
+def _reported(info: Any, hub: Any) -> bool:
+    """A /v1/model/info flag (merged across deployments), else the model hub's any-deployment flag."""
+    return info if isinstance(info, bool) else bool(hub)
+
+
 def map_flags(hub: dict[str, Any], info: dict[str, Any]) -> dict[str, bool]:
     """Map LiteLLM capability flags to flat OpenCode ModelConfig boolean fields.
 
@@ -40,13 +45,12 @@ def map_flags(hub: dict[str, Any], info: dict[str, Any]) -> dict[str, bool]:
     source for which provider-specific field name reasoning text should be
     routed to (see docs/litellm-integration/field-coverage-comparison.md §2a).
     """
-    tool_call = bool(
-        hub.get("supports_function_calling")
-        or hub.get("supports_parallel_function_calling")
-        or info.get("supports_function_calling")
+    tool_call = _reported(
+        info.get("supports_function_calling"),
+        hub.get("supports_function_calling") or hub.get("supports_parallel_function_calling"),
     )
-    attachment = bool(hub.get("supports_vision") or info.get("supports_vision"))
-    reasoning = bool(hub.get("supports_reasoning") or info.get("supports_reasoning"))
+    attachment = _reported(info.get("supports_vision"), hub.get("supports_vision"))
+    reasoning = _reported(info.get("supports_reasoning"), hub.get("supports_reasoning"))
     return {
         "tool_call": tool_call,
         "attachment": attachment,
@@ -57,10 +61,10 @@ def map_flags(hub: dict[str, Any], info: dict[str, Any]) -> dict[str, bool]:
 def supported_params(hub: dict[str, Any], info: dict[str, Any]) -> list[str] | None:
     """The OpenAI request parameters LiteLLM accepts for this model, or None.
 
-    The model-hub value describes the whole group; LiteLLM defaults it to [],
-    so an empty list means unknown and falls back to `/v1/model/info`.
+    The /v1/model/info value holds for every deployment (merge_deployments); the model-hub
+    list is the last deployment's and defaults to [], so an empty list means unknown.
     """
-    for value in (hub.get("supported_openai_params"), info.get("supported_openai_params")):
+    for value in (info.get("supported_openai_params"), hub.get("supported_openai_params")):
         if isinstance(value, list) and value:
             return value
     return None
@@ -109,7 +113,7 @@ def map_modalities(hub: dict[str, Any], info: dict[str, Any]) -> dict[str, list[
     inputs: list[str] = ["text"]
     outputs: list[str] = ["text"]
 
-    if hub.get("supports_vision") or info.get("supports_vision"):
+    if _reported(info.get("supports_vision"), hub.get("supports_vision")):
         inputs.append("image")
     if info.get("supports_audio_input"):
         inputs.append("audio")

@@ -16,7 +16,7 @@ single-source-of-truth convention.
 |---|---|---|---|
 | `repos/opencode` | [`a1053508`](https://github.com/anomalyco/opencode/commit/a105350812f05f914c768e468559dbd6bd508d8e) | `v1.18.13` | 2026-08-04 |
 | `repos/opencode-litellm@BlakeHastings` | [`311b9c36`](https://github.com/BlakeHastings/opencode-litellm/commit/311b9c36c793c268bfbf8f2700822ce5632e688b) | `master` (PR #2 merge) | 2026-04-23 |
-| `~/workspace/oss/litellm` (clone, not a submodule) | [`f1b97274`](https://github.com/BerriAI/litellm/commit/f1b97274619f7894d5592c9d861434da7ddae939) | `main` | 2026-12-16 |
+| `~/workspace/oss/litellm` (clone, not a submodule) | [`533ae6b0`](https://github.com/BerriAI/litellm/commit/533ae6b095701d91d17b96f4724728146e4f5756) | `main` | 2026-12-17 |
 | `repos/opencode-litellm@yuseferi` | [`ee5f3161`](https://github.com/yuseferi/opencode-litellm/commit/ee5f3161222928a2c566eb458fc2ddc9d67c12af) | `v1.13.1` | 2026-12-16 |
 
 `oclitellmac` (`plugins/oclitellmac/`) v0.6.0 and later target the **opencode v2**
@@ -55,13 +55,14 @@ submodule bump.
 
 For the features this release has and `oclitellmac` lacks, [read here](field-coverage-comparison.md#9-feature-comparison-with-yuseferi).
 
-### `~/workspace/oss/litellm` (`f1b97274`)
+### `~/workspace/oss/litellm` (`533ae6b0`)
 
 Not a submodule: a local clone used to verify what LiteLLM reports. When re-checking, `git pull` it and update the row above.
 
 - `litellm/types/router.py` — `ModelGroupInfo`, the `/public/model_hub` entry shape (`supported_reasoning_efforts`, `supported_openai_params`, `mode`).
 - `litellm/litellm_core_utils/reasoning_effort_capability.py` — `resolve_supported_reasoning_efforts`, the per-deployment effort rules mirrored by the plugin's fallback.
-- `litellm/router_rust/surface/model_info.py` — group merge that intersects effort levels across deployments.
+- `litellm/router_rust/surface/model_info.py` and `litellm/rust/crates/router-core/src/group_info.rs` — model-hub group merge: effort levels intersected, `supports_*` flags set when any deployment has them, the largest token limits, the highest costs, and the last deployment's `supported_openai_params`.
+- `litellm/llms/bedrock/chat/converse_transformation.py`, `litellm/llms/vertex_ai/vertex_ai_partner_models/anthropic/` — Bedrock and Vertex Claude forward `cache_control` without listing it as a supported parameter.
 - `litellm/utils.py` (`_build_model_info`) and `litellm/types/utils.py` (`ModelInfoBase`) — `/v1/model/info` fields, including `supported_openai_params`.
 - `litellm/llms/anthropic/chat/transformation.py`, `litellm/llms/azure_ai/chat/transformation.py` — providers that list `cache_control` as a supported parameter.
 - `litellm/main.py`, `litellm/responses/bridge_check.py` — Chat Completions bridge for `mode: "responses"` models.
@@ -70,8 +71,10 @@ Not a submodule: a local clone used to verify what LiteLLM reports. When re-chec
 ## `oclitellmac` v2 port (`repos/opencode`)
 
 The v2 server and TUI plugins are verified against `repos/opencode` at
+[`9399e28e`](https://github.com/anomalyco/opencode/commit/9399e28ed575268f8fedd04d790b7c32c0352b54)
+(`v2.6.0`, 2026-12-17). They were previously verified against
 [`d98c6c18`](https://github.com/anomalyco/opencode/commit/d98c6c183c72d0f9aa66108721b2a27c04936df2)
-(`v2.5.1`, 2026-12-09). They were previously verified against
+(`v2.5.1`, 2026-12-09),
 [`9bbb8ce1`](https://github.com/anomalyco/opencode/commit/9bbb8ce18c80f099e0e448775f59d965ead40a21)
 (`v2.2.5`, 2026-10-30),
 [`68bc26b7`](https://github.com/anomalyco/opencode/commit/68bc26b7da1990ce10ffecfbc1e09eb13aa5d824)
@@ -80,7 +83,7 @@ The v2 server and TUI plugins are verified against `repos/opencode` at
 (`v2.0.24`, 2026-10-06). The v1 table above still pins what the field-mapping
 docs and `config-generator` were verified against.
 
-Files inspected (all re-checked at `v2.5.1`):
+Files inspected (all re-checked at `v2.6.0`):
 
 - `packages/core/src/plugin/module.ts` — server plugin module shape (`{ id, setup }`).
 - `packages/plugin/src/promise/` — Promise plugin API (`ctx.provider.transform`, `ctx.session.hook`).
@@ -96,6 +99,20 @@ Files inspected (all re-checked at `v2.5.1`):
 - `packages/ai/src/protocols/anthropic-messages.ts` and `packages/core/src/variant.ts` — Anthropic request shape, thinking and effort variants.
 - `packages/cli/src/config/` — `cli.json` (replaces `tui.json`) and service config.
 - `packages/plugin/src/host.ts` — local plugin directory resolution (`exports` or conventional root files).
+- `packages/core/src/plugin/provider/litellm.ts`, `discovery.ts` and `gateway.ts` — OpenCode's built-in LiteLLM provider, gateway model discovery and the models.dev lookup (`catalogModel`) the plugin mirrors.
+- `packages/core/src/plugin/provider/claude-context-caps.ts`, `packages/core/src/provider.ts` (`timeouts`) and `packages/core/src/plugin/optimize.ts` — behavior keyed on `Model.Info.family`.
+- `packages/core/src/models-dev.ts` and `packages/core/src/model-resolver.ts` (`loadMedia`) — entrypoints for speech and transcription models.
+
+### Changes from `v2.5.1` to `v2.6.0` relevant to `oclitellmac`
+
+The plugin API, module shape, session hooks, TUI slot and the provider packages the plugin names stay compatible. Removed: `@opencode/ai/providers/openai-compatible-responses` (the plugin uses `openai-compatible/responses`, which remains). The type check and tests pass against `@opencode/plugin` 2.6.0; OpenCode 2.6.0 ships OpenTUI 0.9.18, to which `oclitellmac` pins its dev dependencies.
+
+- LiteLLM is a built-in provider (`litellm`), on by default, with API-key or browser sign-in (LiteLLM v1.99.0+) and discovery from `/v1/model/info`. It registers only chat models through Chat Completions, keeps capabilities all deployments report and the smallest limits, takes family and release date from models.dev, derives effort levels from OpenCode's tables and adds Anthropic breakpoints to models whose upstream name contains `claude`. `oclitellmac` adopts the deployment merge and the models.dev lookup; the plugin documents why its `providerKey` should not be `litellm`.
+- `providers.<id>.discovery` (`openai`, `openrouter`, `litellm`) lists a custom provider's models from its gateway. Not used: the plugin registers its providers itself.
+- `Model.Type` adds `speech`. Speech and transcription models serve the experimental generate API (`POST /api/experimental/generate/speech|transcription`, plugin `ctx.experimental.generate.transcription`). `oclitellmac` registers enabled `audio_speech`, `transcription` and `embedding` models with these types.
+- Claude models (`family` starting with `claude`) with a context window above 432k are capped at 432,000 tokens on every provider; `"-opencode.provider.claude-context-caps"` in `plugins` turns it off. The cap only reaches plugin models with a family, which `oclitellmac` now sets from models.dev.
+- `Model.Info.realtime` and `experimental.defaultVariant`, the `experimental.step` session hook, GUI plugins on Psychoscript (`@opencode/plugin/gui-experimental/*`). Not used by `oclitellmac`.
+- OpenCode sends its `User-Agent` on all AI HTTP requests, retries no permanent TLS certificate errors, and streams raw Open Responses reasoning deltas.
 
 ### Changes from `v2.2.5` to `v2.5.1` relevant to `oclitellmac`
 

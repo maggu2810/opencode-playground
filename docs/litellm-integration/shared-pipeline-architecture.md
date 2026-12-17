@@ -172,19 +172,28 @@ function mapVariants(hub: AnyRecord, info: AnyRecord): Record<string, { reasonin
 
 ### Field Mappings
 
+#### Deployments of one model name
+
+`/v1/model/info` lists every deployment; LiteLLM may route a request to any of them. Both
+implementations merge them first (`mergeDeployments` / `merge_deployments` in the fetch module):
+a `supports_*` flag is `true` only when every deployment reports `true`, token limits take the
+smallest value, `supported_openai_params` and effort lists keep the entries every reporting
+deployment lists, and costs take the highest value. The model hub merges the other way (any
+flag, largest limit), so the merged info value wins and the hub is the fallback.
+
 #### Capability Flags
-| OpenCode Field | LiteLLM Source (hub or info) | Fallback |
+| OpenCode Field | LiteLLM Source (info, else hub) | Fallback |
 |----------------|------------------------------|----------|
-| `tool_call` | `supports_function_calling` OR `supports_parallel_function_calling` | `false` |
+| `tool_call` | `supports_function_calling` (hub: OR `supports_parallel_function_calling`) | `false` |
 | `attachment` | `supports_vision` | `false` |
 | `reasoning` | `supports_reasoning` | `false` |
-| `temperature` | `"temperature"` in `supported_openai_params` (hub list, else info; an empty hub list means unknown) | unset when LiteLLM lists no parameters |
+| `temperature` | `"temperature"` in `supported_openai_params` (info list, else hub; an empty list means unknown) | unset when LiteLLM lists no parameters |
 
 #### Modalities
 | Modality | LiteLLM Source | Notes |
 |----------|----------------|-------|
 | `modalities.input: ["text"]` | - | Always present |
-| `modalities.input: ["image"]` | `supports_vision` | Hub or info |
+| `modalities.input: ["image"]` | `supports_vision` | Info, else hub |
 | `modalities.input: ["audio"]` | `supports_audio_input` | Info only |
 | `modalities.input: ["pdf"]` | `supports_pdf_input` | Info only |
 | `modalities.output: ["text"]` | - | Always present |

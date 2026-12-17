@@ -398,7 +398,7 @@ Checked against yuseferi `v1.13.1` and the LiteLLM source (both pinned in [sourc
 | Responses API routing | `mode: "responses"` → `@opencode/ai/providers/openai/responses` | `mode: "responses"` → `@opencode/ai/providers/openai-compatible/responses` | **Adapted.** LiteLLM bridges Chat Completions to Responses for these models (`litellm/main.py`, `responses/bridge_check.py`), but the bridge loses reasoning between turns. The compatible package runs stateless with encrypted reasoning and avoids the OpenAI package's gpt-5-only defaults. The Anthropic route still wins. |
 | `temperature` capability | `true` when `supported_openai_params` lists it, otherwise unset | `true` or `false` from the same list, unset when unknown | **Adapted.** OpenCode drops a configured temperature only for `false` (`packages/ai/src/route/client.ts`); LiteLLM's list reflects sampling support per provider (for example Anthropic and Bedrock `sampling_params`). An explicit `false` stops rejected requests for o-series models. |
 | Reasoning-effort levels | Own inference from sparse flags plus a hard-coded GPT-5 Pro table | `supported_reasoning_efforts` from `/public/model_hub` | **Replaced.** LiteLLM resolves the levels itself per deployment and intersects them across the group (`ModelGroupInfo.supported_reasoning_efforts`, `litellm_core_utils/reasoning_effort_capability.py`). For gateways without the field, `oclitellmac` falls back to the flags with LiteLLM's polarity rules. No model table to maintain. |
-| Automatic `cacheFormat` | `anthropic` when `supported_openai_params` lists `cache_control` | Same, on the OpenAI-compatible route only, in addition to `cacheBreakpointModels` | **Adopted.** LiteLLM lists `cache_control` for Anthropic and Azure AI (`llms/anthropic/chat/transformation.py`, `llms/azure_ai/chat/transformation.py`), which accept the markers. |
+| Automatic `cacheFormat` | `anthropic` when `supported_openai_params` lists `cache_control` | Same, on the OpenAI-compatible route only, in addition to `cacheBreakpointModels` | **Adopted.** LiteLLM lists `cache_control` for Anthropic and Azure AI (`llms/anthropic/chat/transformation.py`, `llms/azure_ai/chat/transformation.py`), which accept the markers. Since OpenCode v2.6 also for upstream Claude models, see §10. |
 | Display names | `display_name`, formatted IDs, `modelNameTemplate` | `display_name` when set, otherwise the raw ID | **Partly adopted.** `display_name` is not a LiteLLM catalog field; it exists only when the gateway operator sets it, so it is a deliberate label. ID formatting and templates are rejected: OpenCode groups models by provider, and the raw ID is what users type. |
 | Include/exclude globs | `includeModels` / `excludeModels` | Same names and semantics (exclude wins) | **Adopted.** Needed to split one gateway between several endpoints. |
 | Capability overrides | `modelCapabilities` with LiteLLM flag names, exact IDs | `modelCapabilities` with OpenCode capability fields (`tools`, `temperature`, `input`, `output`), glob keys | **Adapted.** Overrides act on what OpenCode reads, so a fix cannot be lost in mapping. |
@@ -415,7 +415,7 @@ Checked against yuseferi `v1.13.1` and the LiteLLM source (both pinned in [sourc
 | Mutual TLS (`Provider.Settings.tls`) | `providerOptions.tls`; the plugin resolves `{file:}`/`{env:}` in `server.json` itself, since OpenCode substitutes them only in its own config files. Also used for the plugin's own requests. |
 | Prompt-cache warming (`Provider.Settings.cache.warming`) | `providerOptions.cacheWarming` |
 
-Not used: `compatibility.requireSignature` (LiteLLM returns signed thinking blocks for Claude), `supportsSystemUpdates` and `capabilities.freeform` (no LiteLLM source), and the new `embedding`/`transcription`/`video` model types (nothing in OpenCode consumes the first two; no OpenAI-compatible video package exists).
+Not used: `compatibility.requireSignature` (LiteLLM returns signed thinking blocks for Claude), `supportsSystemUpdates` and `capabilities.freeform` (no LiteLLM source), and the `video` model type (no OpenAI-compatible video package exists). The `embedding` and `transcription` types are used since OpenCode v2.6, see §10.
 
 ### Features `oclitellmac` has and yuseferi lacks
 
@@ -430,6 +430,23 @@ Not used: `compatibility.requireSignature` (LiteLLM returns signed thinking bloc
 ### Other LiteLLM plugins on GitHub (not tracked)
 
 A GitHub search on 2026-12-17 found further OpenCode LiteLLM plugins that are not submodules. Small single-purpose plugins with ideas not covered above: session affinity headers (`StannisMod/opencode-litellm-affinity`, `cleardevice/opencode-litellm-session`), showing the model and fallback LiteLLM actually used (`MatteyGG/opencode-litellm-route`), per-repository headers (`aproorg/opencode-litellm-headers`) and MCP server discovery (`kenny000666/opencode-litellm-mcp-autodiscovery`). Larger V2 auto-config plugins: `gianni-bischoff/opencode-litellm-plugin`, `rpchen/opencode-litellm-provider`, `dan-jeff/opencode-litellm-provider`.
+
+## 10. OpenCode v2.6 and its built-in LiteLLM provider
+
+Checked against OpenCode `v2.6.0` (`packages/core/src/plugin/provider/litellm.ts`, `discovery.ts`, `gateway.ts`) and the LiteLLM source, both pinned in [source-map.md](source-map.md). OpenCode now ships a `litellm` provider, on by default, that appears once it finds a LiteLLM URL in its config, `LITELLM_BASE_URL`/`LITELLM_PROXY_URL` or `/connect`.
+
+| Feature | Built-in `litellm` provider | `oclitellmac` | Decision and evidence |
+|---|---|---|---|
+| Several deployments under one model name | Capabilities all deployments report, smallest limits, first deployment's cost | Same flags and limits; common `supported_openai_params` and effort lists; highest cost | **Adopted, cost adapted.** LiteLLM may route a request to any deployment. Its model hub merges the other way (`router-core/src/group_info.rs`: any flag, largest limit, last deployment's params), so the merged `/v1/model/info` values now win over the hub. The highest cost matches the hub and never understates spending. |
+| Family and release date | models.dev entry found via `catalogModel` | Same lookup, from the upstream model (`litellm_params.model`) and then the model name | **Adopted.** OpenCode keys behavior on `family`: the Claude context cap (`claude-context-caps.ts`), longer header timeouts for Gemini and DeepSeek (`provider.ts`), family prompts (`optimize.ts`). Without a family none of it reached plugin models. |
+| Anthropic breakpoints by upstream name | `cacheFormat: "anthropic"` when the upstream model contains `claude` | Same, in addition to `supported_openai_params` and `cacheBreakpointModels` | **Adopted.** Bedrock and Vertex Claude take `cache_control` without listing it (`llms/bedrock/chat/converse_transformation.py`, `llms/vertex_ai/vertex_ai_partner_models/anthropic/`). |
+| Reasoning variants | `Variant.resolve` from OpenCode's tables when `supports_reasoning` | `supported_reasoning_efforts` as LiteLLM resolves them | **Kept.** LiteLLM's levels are per deployment and intersected; OpenCode's tables only know catalog model IDs. |
+| Routes | Chat Completions for every model | Anthropic Messages for Claude, Responses for `mode: "responses"` | **Kept.** See §9. |
+| Non-chat models | Dropped | Opt-in categories; image, speech, transcription and embedding models get their own types | **Extended.** `Model.Type` gains `speech`; speech and transcription models serve the experimental generate API (`generate.ts`, `model-resolver.ts`). |
+| Plain `/v1/models` fallback | Used when the key may not read `/v1/model/info` | Not added | **Deferred.** The plugin then falls back to its model cache; a key without model-info access is not a known `oclitellmac` setup. |
+| Authentication | API key, env variables, browser sign-in (LiteLLM v1.99.0+), company identities | Key in `server.json` (`{file:}`/`{env:}`) | **Not adopted.** The built-in provider is the choice for sign-in; the plugin keeps several endpoints and the budget sidebar. |
+
+The provider ID `litellm` belongs to the built-in provider. An `oclitellmac` endpoint with that `providerKey` would be taken over when the built-in provider finds a URL, so the plugin docs advise against it.
 
 ---
 
