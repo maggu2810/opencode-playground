@@ -95,8 +95,8 @@ Source: `packages/core/src/v1/config/provider.ts` `Model` schema.
 | `cost.output` | Cost display; token-spend tracking (USD per **million** tokens) | **not set** | same as `cost.input` | set from hub or model/info, converted from per-token to per-million | set from hub or model/info, converted from per-token to per-million |
 | `cost.cache_read` | Cache read cost display | **not set** | **not set** | set from `/v1/model/info` if `--bearer`, converted | set from `/v1/model/info`, converted |
 | `cost.cache_write` | Cache write cost display | **not set** | **not set** | set from `/v1/model/info` if `--bearer`, converted | set from `/v1/model/info`, converted |
-| `cost.context_over_200k.input` | Extended-context tier cost display | **not set** | **not set** | set from model/info (`above_128k`) or hub (`above_200k`), converted | set from model/info (`above_128k`) or hub (`above_200k`), converted |
-| `cost.context_over_200k.output` | Extended-context tier cost display | **not set** | **not set** | set from model/info (`above_128k`) or hub (`above_200k`), converted | set from model/info (`above_128k`) or hub (`above_200k`), converted |
+| `cost.context_over_200k.input` | Extended-context tier cost display | **not set** | **not set** | set from `*_above_200k_tokens` (model/info, else hub), converted; other thresholds have no v1 field | V2: one cost tier per `*_above_<N>k_tokens` threshold, at N * 1000 tokens |
+| `cost.context_over_200k.output` | Extended-context tier cost display | **not set** | **not set** | set from `*_above_200k_tokens` (model/info, else hub), converted | V2: as above |
 | `limit.context` | Context window; compaction trigger | **not set** | set (`max_input_tokens ?? 0`) | set from hub or model/info | set from hub or model/info |
 | `limit.input` | Input token limit | **not set** | set (`max_input_tokens`) | set (same as context) | set (same as context) |
 | `limit.output` | `transform.ts` `maxOutputTokens()`: caps output tokens per request; `variants()`: Anthropic thinking budget | **not set** | set (`max_output_tokens ?? 0`) | set from hub or model/info | set from hub or model/info |
@@ -213,8 +213,10 @@ Each item in `data[]` has a nested `model_info` sub-object. All fields below liv
 | `output_cost_per_token` | `cost.output` (preferred over hub) |
 | `cache_read_input_token_cost` | `cost.cache_read` |
 | `cache_creation_input_token_cost` | `cost.cache_write` |
-| `input_cost_per_token_above_128k_tokens` | `cost.context_over_200k.input` |
-| `output_cost_per_token_above_128k_tokens` | `cost.context_over_200k.output` |
+| `input_cost_per_token_above_200k_tokens` | `cost.context_over_200k.input` (preferred over hub) |
+| `output_cost_per_token_above_200k_tokens` | `cost.context_over_200k.output` (preferred over hub) |
+| `cache_read_input_token_cost_above_200k_tokens`, `cache_creation_input_token_cost_above_200k_tokens` | `cost.context_over_200k.cache_read` / `cache_write` (else the base cache price) |
+| `*_above_128k_tokens`, `*_above_272k_tokens`, `*_above_100k_tokens` | — (no v1 field; the TypeScript plugin maps them as V2 cost tiers) |
 | `supports_vision` | `attachment` + `modalities.input: ["image"]` (confirms hub value) |
 | `supports_function_calling` | `tool_call` (confirms hub value) |
 | `supports_reasoning` | `reasoning` (confirms hub value) |
@@ -424,7 +426,7 @@ Not used: `compatibility.requireSignature` (LiteLLM returns signed thinking bloc
 - Anthropic-native route for Claude models by default (`anthropicModels`), with thinking variants.
 - Image-generation models wired to the `image_generate` tool.
 - Provider options `timeout`, `chunkTimeout`, `headerTimeout`, `encoding`, `setCacheKey`, `cacheTTL`.
-- Extended-context cost tier (`context_over_200k`).
+- Extended-context cost tiers, one per LiteLLM price threshold (100k, 128k, 200k, 272k).
 - Prompt-cache prefix diagnostics.
 
 ### Other LiteLLM plugins on GitHub (not tracked)
@@ -445,6 +447,8 @@ Checked against OpenCode `v2.6.0` (`packages/core/src/plugin/provider/litellm.ts
 | Non-chat models | Dropped | Opt-in categories; image, speech, transcription and embedding models get their own types | **Extended.** `Model.Type` gains `speech`; speech and transcription models serve the experimental generate API (`generate.ts`, `model-resolver.ts`). |
 | Plain `/v1/models` fallback | Used when the key may not read `/v1/model/info` | Not added | **Deferred.** The plugin then falls back to its model cache; a key without model-info access is not a known `oclitellmac` setup. |
 | Authentication | API key, env variables, browser sign-in (LiteLLM v1.99.0+), company identities | Key in `server.json` (`{file:}`/`{env:}`) | **Not adopted.** The built-in provider is the choice for sign-in; the plugin keeps several endpoints and the budget sidebar. |
+
+For the user-facing comparison and when to use which, [read here](../../plugins/oclitellmac/docs/BUILTIN-LITELLM-COMPARISON.md).
 
 The provider ID `litellm` belongs to the built-in provider. An `oclitellmac` endpoint with that `providerKey` would be taken over when the built-in provider finds a URL, so the plugin docs advise against it.
 

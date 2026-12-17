@@ -173,24 +173,26 @@ def map_cost(hub: dict[str, Any], info: dict[str, Any]) -> dict[str, Any] | None
     if cache_write is not None:
         cost["cache_write"] = cache_write * USD_PER_TOKEN_TO_PER_MILLION
 
-    # Extended context cost tier.
-    # LiteLLM uses "above_128k" in /v1/model/info and "above_200k" in
-    # /public/model_hub. Check both field names.
-    input_over = _get_first(
-        (info, "input_cost_per_token_above_128k_tokens"),
-        (hub, "input_cost_per_token_above_200k_tokens"),
-        (hub, "input_cost_per_token_above_128k_tokens"),
-    )
-    output_over = _get_first(
-        (info, "output_cost_per_token_above_128k_tokens"),
-        (hub, "output_cost_per_token_above_200k_tokens"),
-        (hub, "output_cost_per_token_above_128k_tokens"),
-    )
-    if input_over is not None and output_over is not None:
-        cost["context_over_200k"] = {
-            "input": input_over * USD_PER_TOKEN_TO_PER_MILLION,
-            "output": output_over * USD_PER_TOKEN_TO_PER_MILLION,
+    # Extended context cost tier. The opencode.jsonc schema only has a 200k tier, so only
+    # LiteLLM's `*_above_200k_tokens` prices fill it; other thresholds (100k, 128k, 272k)
+    # cannot be expressed there. The TypeScript plugin maps every threshold (mapCostTiers).
+    def over(field: str) -> Any:
+        return _get_first((info, f"{field}_above_200k_tokens"), (hub, f"{field}_above_200k_tokens"))
+
+    input_over = over("input_cost_per_token")
+    output_over = over("output_cost_per_token")
+    if input_over is not None or output_over is not None:
+        tier: dict[str, Any] = {
+            "input": (input_over if input_over is not None else input_cost) * USD_PER_TOKEN_TO_PER_MILLION,
+            "output": (output_over if output_over is not None else output_cost) * USD_PER_TOKEN_TO_PER_MILLION,
         }
+        for key, field in (("cache_read", "cache_read_input_token_cost"), ("cache_write", "cache_creation_input_token_cost")):
+            value = over(field)
+            if value is not None:
+                tier[key] = value * USD_PER_TOKEN_TO_PER_MILLION
+            elif key in cost:
+                tier[key] = cost[key]
+        cost["context_over_200k"] = tier
 
     return cost
 

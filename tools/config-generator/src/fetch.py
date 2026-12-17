@@ -87,7 +87,7 @@ def merge_deployments(infos: list[dict[str, Any]]) -> dict[str, Any]:
             merged[key] = len(values) == len(infos) and all(values)
         elif key in _LIMIT_FIELDS and all(_is_number(v) for v in values):
             merged[key] = min(values)
-        elif key.endswith("_cost") or "_cost_per_" in key:
+        elif re.search(r"_cost(_|$)", key):
             if all(_is_number(v) for v in values):
                 merged[key] = max(values)
         elif key in _LIST_FIELDS and all(isinstance(v, list) for v in values):

@@ -214,12 +214,16 @@ full rationale.
   output: number,                   // Required (output_cost_per_token * 1_000_000)
   cache_read?: number,              // Optional (cache_read_input_token_cost * 1_000_000)
   cache_write?: number,             // Optional (cache_creation_input_token_cost * 1_000_000)
-  context_over_200k?: {             // Optional (above_128k / above_200k fields, * 1_000_000)
-    input: number,
-    output: number
-  }
+  // TypeScript plugin: one tier per `*_above_<N>k_tokens` threshold (N * 1000 tokens)
+  tiers?: Array<{ size: number, input: number, output: number, cache_read: number, cache_write: number }>,
+  // Python generator: the opencode.jsonc schema only has a 200k tier, filled from `*_above_200k_tokens`
+  context_over_200k?: { input: number, output: number, cache_read?: number, cache_write?: number }
 }
 ```
+
+A tier price LiteLLM does not raise keeps the base price. Other thresholds (100k, 128k, 272k)
+cannot be written to `opencode.jsonc`, so the Python generator leaves them out rather than
+recording them at the wrong size.
 
 #### Variants (Reasoning Effort)
 
