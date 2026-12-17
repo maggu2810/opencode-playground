@@ -22,7 +22,7 @@ Source of truth: `packages/core/src/v1/config/provider.ts` (`Info` schema).
 | `npm` | Selects the AI SDK adapter package | `"@ai-sdk/openai-compatible"` | `"@ai-sdk/openai-compatible"` (chat) / `"@ai-sdk/openai"` (responses) | `"@ai-sdk/openai-compatible"` | `package`: `"@opencode/ai/providers/openai-compatible"` (Claude models: `@opencode/ai/providers/anthropic` per model) — registered as a V2 definition, not an `npm` config field |
 | `name` | Display name in UI | `"LiteLLM"` | not set¹ | configurable via `--provider-name` | from `server.json` `providerName` field |
 | `options.baseURL` | API endpoint for all requests | `${rootURL}/v1` | read from provider config or env | `${base_url}/v1` | from `server.json` `baseUrl` field + `/v1` |
-| `options.apiKey` | Bearer token sent with every request | injected at runtime from auth store | read from provider config or `LITELLM_API_KEY` env | **omitted** — user sets it | from `server.json` `apiKey` field |
+| `options.apiKey` | Bearer token sent with every request | injected at runtime from auth store | read from provider config or `LITELLM_API_KEY` env | **omitted** — user sets it | from `server.json` `apiKey` field (`{file:}` / `{env:}` resolved by the plugin) |
 | `options.litellmProxy` | Removed from OpenCode upstream — no longer read at all (see §1a below) | **not set** | **not set** | **not set** | **not set** |
 | `options.timeout` | Request timeout (default 300 000 ms) | **not set** | **not set** | set via `--timeout-ms` | set via `providerOptions.timeout` |
 | `options.chunkTimeout` | SSE chunk timeout | **not set** | **not set** | set via `--chunk-timeout-ms` | set via `providerOptions.chunkTimeout` |
@@ -412,7 +412,7 @@ Checked against yuseferi `v1.13.1` and the LiteLLM source (both pinned in [sourc
 
 | Feature | `oclitellmac` option |
 |---|---|
-| Mutual TLS (`Provider.Settings.tls`) | `providerOptions.tls`, with `certFile`/`keyFile` read by the plugin (OpenCode substitutes `{file:}` only in its own config files). Also used for the plugin's own requests. |
+| Mutual TLS (`Provider.Settings.tls`) | `providerOptions.tls`; the plugin resolves `{file:}`/`{env:}` in `server.json` itself, since OpenCode substitutes them only in its own config files. Also used for the plugin's own requests. |
 | Prompt-cache warming (`Provider.Settings.cache.warming`) | `providerOptions.cacheWarming` |
 
 Not used: `compatibility.requireSignature` (LiteLLM returns signed thinking blocks for Claude), `supportsSystemUpdates` and `capabilities.freeform` (no LiteLLM source), and the new `embedding`/`transcription`/`video` model types (nothing in OpenCode consumes the first two; no OpenAI-compatible video package exists).
